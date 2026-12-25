@@ -1,0 +1,16 @@
+version: 2
+models:
+  - name: demand_versions
+    columns:
+      - {name: hour_ist, data_tests: [not_null]}
+      - {name: demand_mw, data_tests: [not_null]}
+      - {name: known_from, data_tests: [not_null]}
+  - name: demand_hourly
+    columns:
+      - {name: hour_ist, data_tests: [not_null, unique]}
+  - name: weather_hourly
+    columns:
+      - {name: hour_ist, data_tests: [not_null, unique]}
+  - name: features
+    columns:
+      - {name: hour_ist, data_tests: [not_null, unique]}

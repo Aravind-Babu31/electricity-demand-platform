@@ -1,0 +1,12 @@
+version: 2
+sources:
+  - name: raw
+    schema: raw
+    tables:
+      - name: demand_history
+        description: Hourly all-India demand, January 2024 to June 2025 (Mendeley Data)
+      - name: demand_readings
+        description: 15-minute all-India demand from each saved Grid-India report
+      - name: weather
+        description: Hourly weather as it was forecast 48 hours earlier
+      - name: holidays

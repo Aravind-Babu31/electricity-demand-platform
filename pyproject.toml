@@ -4,16 +4,24 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "demand-platform"
-version = "0.1.0"
-description = "Collects hourly electricity demand and weather forecasts, keeping every revision"
+version = "0.2.0"
+description = "Day-ahead forecasts of India's electricity demand, with full revision history"
 requires-python = ">=3.10"
 dependencies = [
-    "python-dotenv>=1.0",
+    "dbt-duckdb>=1.9",
+    "duckdb>=1.1",
+    "fastapi>=0.115",
+    "holidays>=0.60",
+    "lightgbm>=4.5",
+    "pandas>=2.2",
+    "python-calamine>=0.3",
     "requests>=2.31",
+    "uvicorn>=0.30",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["httpx>=0.27", "openpyxl>=3.1", "pytest>=8"]
+tracking = ["mlflow>=2.18"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

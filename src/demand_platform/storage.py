@@ -1,78 +1,81 @@
 """Raw storage: a new file only when the data changed, and old files are never edited.
 
-    data/raw/<source>/region=NYIS/day=2026-12-24/20261225T060000000000Z_1a2b3c4d.json
+    data/raw/<dataset>/day=2026-12-24/20261225T060000000000Z_1a2b3c4d5e6f7a8b.xls
 
-The file name holds when we fetched it (UTC) and the start of a fingerprint of its data.
+The name holds when we fetched it (UTC) and the start of a fingerprint of its content.
 """
 
 import hashlib
-import json
 import os
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+TIME_FORMAT = "%Y%m%dT%H%M%S%fZ"
 
-def fingerprint(content: object) -> str:
-    """The same data always gives the same text, so two fetches are easy to compare."""
-    text = json.dumps(content, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+@dataclass(frozen=True)
+class Version:
+    path: Path
+    day: date
+    fetched_at: datetime
+    fingerprint: str
+
+
+def fingerprint(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()[:16]
+
+
+def write_atomically(path: Path, data: bytes) -> None:
+    """Write to a temporary name, then rename.
+
+    If the laptop shuts down halfway, no half-written file looks finished.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_bytes(data)
+    os.replace(temporary, path)
 
 
 class RawStore:
     def __init__(self, root: Path):
         self.root = root
 
-    def _region_dir(self, source: str, region: str) -> Path:
-        return self.root / source / f"region={region}"
+    def versions(self, dataset: str, day: date | None = None) -> list[Version]:
+        """Saved versions of one day (or of every day), oldest first."""
+        folder = f"day={day.isoformat()}" if day else "day=*"
+        found = []
+        for path in sorted((self.root / dataset).glob(f"{folder}/*")):
+            if path.suffix == ".tmp":
+                continue
+            fetched, _, hash_ = path.stem.partition("_")
+            found.append(
+                Version(
+                    path=path,
+                    day=date.fromisoformat(path.parent.name.removeprefix("day=")),
+                    fetched_at=datetime.strptime(fetched, TIME_FORMAT).replace(tzinfo=timezone.utc),
+                    fingerprint=hash_,
+                )
+            )
+        return found
 
-    def versions(self, source: str, region: str, day: date) -> list[Path]:
-        """Every saved version of one day, oldest first (names start with the time)."""
-        folder = self._region_dir(source, region) / f"day={day.isoformat()}"
-        return sorted(folder.glob("*.json"))
-
-    def saved_days(self, source: str, region: str) -> set[date]:
-        """Days that have at least one saved version."""
-        files = self._region_dir(source, region).glob("day=*/*.json")
-        return {date.fromisoformat(f.parent.name.removeprefix("day=")) for f in files}
+    def saved_days(self, dataset: str) -> set[date]:
+        return {version.day for version in self.versions(dataset)}
 
     def save(
-        self,
-        source: str,
-        region: str,
-        day: date,
-        payload: dict,
-        content: object,
-        fetched_at: datetime | None = None,
+        self, dataset: str, day: date, data: bytes, suffix: str, fetched_at: datetime | None = None
     ) -> Path | None:
-        """Save a new version. Returns None if the data matches the latest version.
+        """Save a new version. Returns None if it matches the latest version.
 
-        We compare with the latest version only. If a value changes from A to B and
-        back to A, all three steps are real history and all three are kept.
+        We compare with the latest only. If a value goes from A to B and back to A,
+        all three steps really happened, so all three are kept.
         """
         fetched_at = (fetched_at or datetime.now(timezone.utc)).astimezone(timezone.utc)
-        new_hash = fingerprint(content)
-
-        existing = self.versions(source, region, day)
-        if existing:
-            latest = json.loads(existing[-1].read_text(encoding="utf-8"))
-            if latest["content_sha256"] == new_hash:
-                return None
-
-        record = {
-            "source": source,
-            "region": region,
-            "day": day.isoformat(),
-            "fetched_at": fetched_at.isoformat(),
-            "content_sha256": new_hash,
-            "payload": payload,
-        }
-        folder = self._region_dir(source, region) / f"day={day.isoformat()}"
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{fetched_at:%Y%m%dT%H%M%S%fZ}_{new_hash[:8]}.json"
-
-        # Write to a temporary name, then rename. If the laptop shuts down halfway,
-        # we never leave a half-written file that looks finished.
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(record, indent=2), encoding="utf-8")
-        os.replace(temporary, path)
+        new = fingerprint(data)
+        existing = self.versions(dataset, day)
+        if existing and existing[-1].fingerprint == new:
+            return None
+        name = f"{fetched_at.strftime(TIME_FORMAT)}_{new}{suffix}"
+        path = self.root / dataset / f"day={day.isoformat()}" / name
+        write_atomically(path, data)
         return path

@@ -1,97 +1,126 @@
-# Electricity Demand Platform
+# India Electricity Demand Platform
 
-Grid operators plan tomorrow's supply today, so they need a forecast of tomorrow's
-demand. This project collects the data needed to build and judge such a forecast, and
-keeps every version of it.
+Forecasts India's electricity demand for each hour of tomorrow, using only data that was
+known at the time.
 
-**Why keep versions?** Published demand figures can be corrected later. A model must be
-trained and tested only on values that were known at the time, so old values are never
-overwritten.
+**Why it matters.** Grid operators plan tomorrow's supply today. Forecasting too low risks
+shortages. Forecasting too high wastes money on unused generation.
 
-## Status
-
-In progress. The code for raw collection is written and tested against made-up replies,
-but not yet against the live services. It uses a US region (New York ISO) for now.
-Indian demand data is being evaluated as a replacement.
-
-Planned: demand history, data quality checks, dbt models, scheduling with Airflow,
-baseline forecasts, a forecasting model, and an API.
-
-## How it works
+**What makes it hard.** Demand reports arrive the next day, can be corrected later, and
+contain faulty readings. A model tested on tidy, final data looks better than it would have
+been in real use. This project keeps every version of the data, so each past forecast can be
+rebuilt from what was known then.
 
 ```mermaid
 flowchart LR
-    EIA[EIA API<br>hourly demand] --> F[Fetch one UTC day]
-    OM[Open-Meteo API<br>past weather forecasts] --> F
-    F --> C{Same data as the<br>latest version?}
-    C -- yes --> N[Save nothing]
-    C -- no --> S[Save a new version]
+    G[Grid-India daily report<br>15-minute demand] --> R[(Raw files<br>every version kept)]
+    H[Published history<br>Jan 2024 to Jun 2025] --> R
+    W[Open-Meteo<br>past weather forecasts] --> R
+    R --> D[DuckDB + dbt<br>versions, quality checks, features]
+    D --> M[LightGBM<br>must beat the baselines]
+    M --> F[Daily forecast]
+    F --> A[FastAPI]
+    D --> S[Score against<br>actual demand]
+    F --> S
 ```
 
-| File | What it does |
+## Status
+
+| Part | State |
 |---|---|
-| `config.py` | Regions, folders, and reading the API key |
-| `http.py` | Timeouts, retries, and hiding the key |
-| `sources.py` | The two API calls and checks on each reply |
-| `storage.py` | Compares with the latest version and saves changes |
-| `cli.py` | The `fetch`, `history` and `daily` commands |
+| History, report reading, versions, quality checks, model, API | Works, covered by tests |
+| Automatic download from Grid-India | Written, not yet confirmed against the live site |
+| Weather | Written, not yet confirmed against the live API or used in the results below |
 
-## Setup (Windows PowerShell)
+## Results so far
 
-You need Python 3.10 or newer and Git.
+Six months of rolling tests (January to June 2025). For each month, the model was trained only
+on earlier data. Weather is not included yet.
+
+| Method | Mean absolute error | As % of demand |
+|---|---|---|
+| **LightGBM model** | **5,438 MW** | **2.75%** |
+| Same hour two days ago | 6,932 MW | 3.51% |
+| Last week, scaled to recent level | 7,590 MW | 3.82% |
+| Same hour last week | 8,789 MW | 4.41% |
+
+The model is weakest in May and June, when heat moves demand quickly. In the last four weeks
+of the data it did **not** beat "same hour two days ago" (7,173 MW against 7,064 MW), so the
+promotion rule rejected it and the baseline is served. Reproduce with `backtest` and `train`.
+
+## Try it in one command
+
+Needs Python 3.10 or newer. Uses a small sample in this repository, with no downloads or keys.
 
 ```powershell
 git clone https://github.com/Aravind-Babu31/electricity-demand-platform.git
 cd electricity-demand-platform
 py -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
-.venv\Scripts\python -m pytest
+.venv\Scripts\python -m demand_platform demo
 ```
 
-Weather needs no key. For demand, get a [free EIA key](https://www.eia.gov/opendata/), then:
+On Linux, use `python3` and `.venv/bin/python`.
+
+## Run it on the full data
+
+1. Download `January 2024- June 2025.xlsx` from [Mendeley Data](https://data.mendeley.com/datasets/y58jknpgs8/2).
+2. Load it, add recent reports and weather, and build:
 
 ```powershell
-Copy-Item .env.example .env
-notepad .env
+.venv\Scripts\python -m demand_platform import-history "C:\path\to\January 2024- June 2025.xlsx"
+.venv\Scripts\python -m demand_platform fetch-reports --start 2025-06-25 --end 2026-12-24
+.venv\Scripts\python -m demand_platform fetch-weather --start 2024-01-03 --end 2026-12-24
+.venv\Scripts\python -m demand_platform build
+.venv\Scripts\python -m demand_platform backtest
+.venv\Scripts\python -m demand_platform train
+.venv\Scripts\python -m demand_platform forecast
 ```
 
-Put the key after `EIA_API_KEY=` and save. Git ignores `.env`, so the key stays on your
-machine.
+After that, `daily` does everything: it fetches new, missed and corrected data, rebuilds the
+tables, scores old forecasts, retrains if due and forecasts tomorrow. If a download is blocked,
+save the Excel report by hand and use `import-report`.
 
-## Use
+**API:** `.venv\Scripts\python -m uvicorn demand_platform.api:app`, then open
+http://127.0.0.1:8000/docs. The `Dockerfile` packages the API alone.
 
-```powershell
-.venv\Scripts\python -m demand_platform fetch --source weather --date 2026-12-23
-.venv\Scripts\python -m demand_platform fetch --source demand --date 2026-12-23
-.venv\Scripts\python -m demand_platform history --source demand --date 2026-12-23
-.venv\Scripts\python -m demand_platform daily
-```
+**Schedule:** on Windows, run `scripts\run_daily.bat` from Task Scheduler. In WSL2, link
+`dags/electricity_demand.py` into your Airflow `dags` folder and set `PROJECT_DIR`.
+`airflow standalone` is for learning, not production.
 
-`daily` checks the last 7 complete days again for revisions, and fetches any earlier day
-missed since collection began.
+**Experiment tracking:** `pip install -e ".[tracking]"` makes every `train` record itself in MLflow.
 
-To run it every day at 10:00, run this once from the project folder:
+## Design decisions
 
-```powershell
-$action = New-ScheduledTaskAction -Execute "$PWD\scripts\run_daily.bat"
-$trigger = New-ScheduledTaskTrigger -Daily -At 10:00
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-Register-ScheduledTask -TaskName "Electricity demand daily fetch" -Action $action -Trigger $trigger -Settings $settings
-```
+- **The newest demand used is two days old.** A day's report is published only after the day
+  ends. Using yesterday's demand would look great in tests and be impossible in real use.
+- **Weather is the forecast made 48 hours earlier**, not the measured weather, for the same reason.
+- **DuckDB, not PostgreSQL.** One user, one daily batch and a few hundred thousand rows need no
+  server. Many users writing at once would change that.
+- **The model predicts a ratio, not megawatts.** Trees cannot predict above the values they were
+  trained on, and demand grows.
+- **A baseline is always ready.** A model goes live only if it beats every baseline on the last
+  four weeks, and `rollback` restores the previous one.
 
-If the laptop is off at 10:00, Windows starts the job when it can. Output goes to
-`data\daily.log`.
+## Data quality
+
+Bad hours are kept, labelled and left out of calculations. The history contains 27 "frozen"
+hours, where a value repeats exactly (mostly 8 to 10 January 2025), and 2 spikes, such as 97,065 MW
+between hours above 200,000 MW on 4 April 2025. See the `quality_daily` table.
 
 ## Known limits
 
-- Revisions are visible only from the day collection starts, and only if they happen
-  between two runs. A change after the 7-day recheck window is missed.
-- `data/` exists only on the machine that collected it. Back it up, because past versions
-  cannot be downloaded again.
-- One weather point (New York City) stands in for the whole region.
-- Days are UTC days. EIA labels an hour by when it ends, so `T01` covers 00:00 to 01:00.
+- The detailed data is for India as a whole, not for each region.
+- Five cities stand in for the weather of the whole country.
+- For days not collected live, publication is assumed to be 12 hours after the day ended.
+  Corrections can be seen only from the day collection starts.
+- The history file does not say if an hourly value is an average or a single reading. The
+  Grid-India values here are averages of four readings.
+- Holidays come from a general list and miss regional ones.
+- Downloading uses the search behind the Grid-India website, which is not a documented API.
 
 ## Data sources
 
-- [U.S. Energy Information Administration, Hourly Electric Grid Monitor](https://www.eia.gov/electricity/930-content/about.html)
-- [Weather data by Open-Meteo.com](https://open-meteo.com/), CC BY 4.0, free for non-commercial use
+- Demand history: Kumar, Mukherjee and Kalita (2025), [Mendeley Data](https://doi.org/10.17632/y58jknpgs8.2), CC BY 4.0
+- Recent demand: [Grid-India daily PSP reports](https://grid-india.in/en/reports/daily-psp-report). The files are not redistributed here.
+- [Weather data by Open-Meteo.com](https://open-meteo.com/), CC BY 4.0

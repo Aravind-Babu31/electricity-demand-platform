@@ -1,10 +1,16 @@
-# Secrets: never commit these
-.env
-
-# Collected data stays on your machine
+# Collected data, models and forecasts stay on your machine
 data/
+data-demo/
+
+# dbt and MLflow output
+dbt/target/
+dbt/logs/
+logs/
+mlruns/
+mlflow.db
 
 # Python
+.env
 .venv/
 __pycache__/
 *.egg-info/

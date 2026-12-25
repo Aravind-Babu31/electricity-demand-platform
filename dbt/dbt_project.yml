@@ -1,0 +1,23 @@
+name: demand_platform
+version: "1.0"
+profile: demand_platform
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+vars:
+  # Hours after a day ends when we assume its data was available, if we were not
+  # collecting at the time. A study of Grid-India uploads found a median of 10.6 hours.
+  assumed_delay_hours: 12
+  # A value this far from the median of the five hours around it is suspect.
+  spike_threshold: 0.15
+
+models:
+  demand_platform:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
+
+flags:
+  send_anonymous_usage_stats: false

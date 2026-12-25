@@ -1,40 +1,65 @@
-"""Settings: which regions we collect, where files go, and how the API key is read."""
+"""Settings: folders, time zone, cities, and when data becomes available."""
 
 import os
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-RAW_DIR = PROJECT_ROOT / "data" / "raw"
+DBT_DIR = PROJECT_ROOT / "dbt"
+
+# India has one time zone and no clock changes, so a fixed offset is enough.
+IST = timezone(timedelta(hours=5, minutes=30), "IST")
 
 
-class ConfigError(Exception):
-    """The project is not set up correctly, so retrying will not help."""
+def now_ist() -> datetime:
+    return datetime.now(IST)
 
 
 @dataclass(frozen=True)
-class Region:
-    code: str  # EIA's code for the grid operator
+class Paths:
+    """Every folder the pipeline writes to. The demo uses a separate root."""
+
+    root: Path
+
+    @property
+    def raw(self) -> Path:
+        return self.root / "raw"
+
+    @property
+    def warehouse(self) -> Path:
+        return self.root / "warehouse.duckdb"
+
+    @property
+    def models(self) -> Path:
+        return self.root / "models"
+
+    @property
+    def forecasts(self) -> Path:
+        return self.root / "forecasts"
+
+    @property
+    def monitoring(self) -> Path:
+        return self.root / "monitoring"
+
+
+def get_paths() -> Paths:
+    return Paths(Path(os.environ.get("DEMAND_DATA_DIR", PROJECT_ROOT / "data")).resolve())
+
+
+@dataclass(frozen=True)
+class City:
     name: str
-    latitude: float  # one weather point that stands in for the whole region
+    latitude: float
     longitude: float
 
 
-# Stage 1 uses one region. New York City is where much of the state's demand is,
-# but one point cannot describe the weather of a whole state. That is a known limit.
-REGIONS = {
-    "NYIS": Region("NYIS", "New York ISO", 40.71, -74.01),
-}
-
-
-def eia_api_key() -> str:
-    """Read the key from the environment, or from the .env file in the project folder."""
-    load_dotenv(PROJECT_ROOT / ".env")
-    key = os.environ.get("EIA_API_KEY", "").strip()
-    if not key:
-        raise ConfigError(
-            "EIA_API_KEY is not set. Copy .env.example to .env and add your key."
-        )
-    return key
+# One large city in each of the five grid regions. The model sees their weather
+# separately, so it can learn how much each one matters.
+CITIES = [
+    City("delhi", 28.61, 77.21),  # Northern
+    City("mumbai", 19.08, 72.88),  # Western
+    City("chennai", 13.08, 80.27),  # Southern
+    City("kolkata", 22.57, 88.36),  # Eastern
+    City("guwahati", 26.14, 91.74),  # North-Eastern
+]

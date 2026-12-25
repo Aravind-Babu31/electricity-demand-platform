@@ -1,5 +1,5 @@
 @echo off
-rem Runs the daily fetch and appends the output to data\daily.log
+rem Runs the daily pipeline and appends its output to data\daily.log
 cd /d "%~dp0.."
 if not exist data mkdir data
 echo ---- %date% %time% >> data\daily.log
