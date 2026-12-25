@@ -5,6 +5,7 @@ data-demo/
 # dbt and MLflow output
 dbt/target/
 dbt/logs/
+dbt/.user.yml
 logs/
 mlruns/
 mlflow.db
