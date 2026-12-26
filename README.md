@@ -29,7 +29,7 @@ flowchart LR
 | Part | State |
 |---|---|
 | History, report reading, versions, quality checks, model, API | Works, covered by tests |
-| Automatic download from Grid-India | Written, not yet confirmed against the live site |
+| Download from Grid-India | Works on a Windows laptop in India. The site refused connections from a cloud server |
 | Weather | Works against the live API |
 
 ## Results so far
@@ -78,6 +78,9 @@ On Linux, use `python3` and `.venv/bin/python`.
 .venv\Scripts\python -m demand_platform train
 .venv\Scripts\python -m demand_platform forecast
 ```
+
+Both fetch commands can take a while. A few days have no published report, so some "not published
+yet" lines are normal. If a call fails, run the same command again: saved days are skipped.
 
 After that, `daily` does everything: it fetches new, missed and corrected data, rebuilds the
 tables, scores old forecasts, retrains if due and forecasts tomorrow. If a download is blocked,
