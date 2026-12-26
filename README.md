@@ -34,21 +34,30 @@ flowchart LR
 
 ## Results so far
 
-Six months of rolling tests (January to June 2025, 4,019 hours). For each month, the model was
-trained only on earlier data.
+The model was tested month by month. For each month it was trained only on earlier data.
+Errors are mean absolute errors, in MW and as a share of demand.
 
-| Method | Mean absolute error | As % of demand |
+| Method | July to December 2026 | January to June 2025 |
 |---|---|---|
-| **LightGBM with weather** | **5,038 MW** | **2.55%** |
-| LightGBM without weather | 5,438 MW | 2.75% |
-| Same hour two days ago | 6,932 MW | 3.51% |
-| Last week, scaled to recent level | 7,590 MW | 3.82% |
-| Same hour last week | 8,789 MW | 4.41% |
+| **LightGBM with weather** | **5,118 MW (2.36%)** | **5,038 MW (2.55%)** |
+| LightGBM without weather | not measured | 5,438 MW (2.75%) |
+| Same hour two days ago | 6,709 MW (3.11%) | 6,932 MW (3.51%) |
+| Last week, scaled to recent level | 8,331 MW (3.81%) | 7,590 MW (3.82%) |
+| Same hour last week | 9,110 MW (4.19%) | 8,789 MW (4.41%) |
+| Hours tested | 3,984 | 4,019 |
 
-The model is weakest in May and June, when heat moves demand quickly. Weather mattered most
-there: without it, the model lost to "same hour two days ago" on the last four weeks of the data
-(7,173 MW against 7,064 MW) and the promotion rule rejected it. With weather its error fell to
-6,189 MW, and it was promoted. Reproduce with `backtest` and `train`.
+The 2026 test ends on 25 December and used all data from January 2024. The 2025 test used the
+published history only.
+
+**Error depends on the season.** In 2026 it ranged from 7,326 MW in July to 2,170 MW in December.
+Demand moves less predictably in hot and rainy months, so one good month says little.
+
+**Weather decided the first promotion.** On the last four weeks of the 2025 data, the model
+without weather lost to "same hour two days ago" (7,173 MW against 7,064 MW) and was rejected.
+With weather its error fell to 6,189 MW. The model trained on the full data was promoted after an
+error of 2,096 MW from 27 November to 25 December 2026, against 2,690 MW for the best baseline.
+
+These are tests on past data. Scores of live daily forecasts will come from the `score` command.
 
 ## Try it in one command
 
@@ -71,8 +80,8 @@ On Linux, use `python3` and `.venv/bin/python`.
 
 ```powershell
 .venv\Scripts\python -m demand_platform import-history "C:\path\to\January 2024- June 2025.xlsx"
-.venv\Scripts\python -m demand_platform fetch-reports --start 2025-06-25 --end 2026-12-24
-.venv\Scripts\python -m demand_platform fetch-weather --start 2024-01-20 --end 2026-12-24
+.venv\Scripts\python -m demand_platform fetch-reports --start 2025-06-25 --end 2026-12-25
+.venv\Scripts\python -m demand_platform fetch-weather --start 2024-01-20 --end 2026-12-25
 .venv\Scripts\python -m demand_platform build
 .venv\Scripts\python -m demand_platform backtest
 .venv\Scripts\python -m demand_platform train
@@ -112,7 +121,9 @@ http://127.0.0.1:8000/docs. The `Dockerfile` packages the API alone.
 
 Bad hours are kept, labelled and left out of calculations. The history contains 27 "frozen"
 hours, where a value repeats exactly (mostly 8 to 10 January 2025), and 2 spikes, such as 97,065 MW
-between hours above 200,000 MW on 4 April 2025. See the `quality_daily` table.
+between hours above 200,000 MW on 4 April 2025. In
+the Grid-India reports from 25 June 2025 to 25 December 2026, 296 hours are missing and 3 are
+incomplete. See the `quality_daily` table.
 
 ## Known limits
 
