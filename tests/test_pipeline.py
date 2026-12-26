@@ -130,3 +130,15 @@ def test_rollback_returns_to_the_previous_model(paths):
     assert model.rollback(paths) == "first"
     with pytest.raises(model.NotEnoughData):
         model.rollback(paths)
+
+
+def test_baseline_is_used_when_the_model_lacks_recent_history(paths, monkeypatch):
+    day = date(2026, 12, 26)
+    hours = pd.date_range(day, periods=24, freq="h")
+    frame = pd.DataFrame({"hour_ist": hours, "cutoff_ist": pd.Timestamp(day), "demand_2d_ago": 150_000.0})
+    frame["day_mean_2d_ago"] = 150_000.0
+    frame["demand_7d_ago"] = frame["day_mean_9d_ago"] = float("nan")
+    monkeypatch.setattr(model, "live_model", lambda paths: (None, {"version": "live"}))
+    result = model.forecast_day(paths, frame, day)
+    assert result["model_version"] == "baseline: same hour two days ago"
+    assert result["hours"][0]["forecast_mw"] == 150_000

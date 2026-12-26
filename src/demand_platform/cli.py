@@ -52,7 +52,9 @@ def fetch_reports(session, store: RawStore, days: list[date], pause: float = 1.0
     return failures
 
 
-def fetch_weather(session, store: RawStore, start: date, end: date, only_missing: bool) -> int:
+def fetch_weather(
+    session, store: RawStore, start: date, end: date, only_missing: bool, pause: float = 1.0
+) -> int:
     failures = 0
     for city in CITIES:
         dataset = weather.dataset(city)
@@ -66,6 +68,7 @@ def fetch_weather(session, store: RawStore, start: date, end: date, only_missing
                 continue
             new = sum(store.save(dataset, day, data, ".json") is not None for day, data in days.items())
             print(f"weather {city.name} {first} to {last}: {len(days)} days received, {new} new or changed")
+            time.sleep(pause)  # quick repeated calls get "too many concurrent requests"
     return failures
 
 

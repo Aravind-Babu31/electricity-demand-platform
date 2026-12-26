@@ -30,23 +30,25 @@ flowchart LR
 |---|---|
 | History, report reading, versions, quality checks, model, API | Works, covered by tests |
 | Automatic download from Grid-India | Written, not yet confirmed against the live site |
-| Weather | Written, not yet confirmed against the live API or used in the results below |
+| Weather | Works against the live API |
 
 ## Results so far
 
-Six months of rolling tests (January to June 2025). For each month, the model was trained only
-on earlier data. Weather is not included yet.
+Six months of rolling tests (January to June 2025, 4,019 hours). For each month, the model was
+trained only on earlier data.
 
 | Method | Mean absolute error | As % of demand |
 |---|---|---|
-| **LightGBM model** | **5,438 MW** | **2.75%** |
+| **LightGBM with weather** | **5,038 MW** | **2.55%** |
+| LightGBM without weather | 5,438 MW | 2.75% |
 | Same hour two days ago | 6,932 MW | 3.51% |
 | Last week, scaled to recent level | 7,590 MW | 3.82% |
 | Same hour last week | 8,789 MW | 4.41% |
 
-The model is weakest in May and June, when heat moves demand quickly. In the last four weeks
-of the data it did **not** beat "same hour two days ago" (7,173 MW against 7,064 MW), so the
-promotion rule rejected it and the baseline is served. Reproduce with `backtest` and `train`.
+The model is weakest in May and June, when heat moves demand quickly. Weather mattered most
+there: without it, the model lost to "same hour two days ago" on the last four weeks of the data
+(7,173 MW against 7,064 MW) and the promotion rule rejected it. With weather its error fell to
+6,189 MW, and it was promoted. Reproduce with `backtest` and `train`.
 
 ## Try it in one command
 
@@ -70,7 +72,7 @@ On Linux, use `python3` and `.venv/bin/python`.
 ```powershell
 .venv\Scripts\python -m demand_platform import-history "C:\path\to\January 2024- June 2025.xlsx"
 .venv\Scripts\python -m demand_platform fetch-reports --start 2025-06-25 --end 2026-12-24
-.venv\Scripts\python -m demand_platform fetch-weather --start 2024-01-03 --end 2026-12-24
+.venv\Scripts\python -m demand_platform fetch-weather --start 2024-01-20 --end 2026-12-24
 .venv\Scripts\python -m demand_platform build
 .venv\Scripts\python -m demand_platform backtest
 .venv\Scripts\python -m demand_platform train
@@ -100,7 +102,8 @@ http://127.0.0.1:8000/docs. The `Dockerfile` packages the API alone.
 - **The model predicts a ratio, not megawatts.** Trees cannot predict above the values they were
   trained on, and demand grows.
 - **A baseline is always ready.** A model goes live only if it beats every baseline on the last
-  four weeks, and `rollback` restores the previous one.
+  four weeks, and `rollback` restores the previous one. The baseline also takes over when recent
+  demand is missing.
 
 ## Data quality
 
@@ -111,6 +114,7 @@ between hours above 200,000 MW on 4 April 2025. See the `quality_daily` table.
 ## Known limits
 
 - The detailed data is for India as a whole, not for each region.
+- Weather history starts on 20 January 2024.
 - Five cities stand in for the weather of the whole country.
 - For days not collected live, publication is assumed to be 12 hours after the day ended.
   Corrections can be seen only from the day collection starts.

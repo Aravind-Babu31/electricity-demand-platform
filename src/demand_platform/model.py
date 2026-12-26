@@ -53,13 +53,15 @@ def load_features(paths: Paths) -> pd.DataFrame:
     )
 
 
+REQUIRED = ["demand_2d_ago", "demand_7d_ago", "day_mean_2d_ago", "day_mean_9d_ago"]
+
+
 def usable(frame: pd.DataFrame) -> pd.DataFrame:
     """Rows with a trusted target and every value that the baselines need.
 
     The model and the baselines are always compared on exactly these rows.
     """
-    needed = ["target_mw", "demand_2d_ago", "demand_7d_ago", "day_mean_2d_ago", "day_mean_9d_ago"]
-    return frame.dropna(subset=needed)
+    return frame.dropna(subset=["target_mw", *REQUIRED])
 
 
 def model_inputs(frame: pd.DataFrame) -> pd.DataFrame:
@@ -212,11 +214,12 @@ def _track(paths: Paths, details: dict, folder: Path) -> None:
 def forecast_day(paths: Paths, frame: pd.DataFrame, day: date, issued_at: datetime | None = None) -> dict:
     """Forecast 24 hours and save the result as a new file.
 
-    Without a promoted model we still publish something useful: a simple baseline.
+    We publish a simple baseline instead if no model is promoted, or if values are missing
+    that the model always had in training. Its answer could not be trusted then.
     """
     rows = frame[frame["cutoff_ist"] == pd.Timestamp(day)]
     live = live_model(paths)
-    if live:
+    if live and rows[REQUIRED].notna().all(axis=None):
         forecast, version = predict(live[0], rows), live[1]["version"]
     else:
         forecast, version = BASELINES[FALLBACK](rows), f"baseline: {FALLBACK}"
